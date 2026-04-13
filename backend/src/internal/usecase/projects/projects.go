@@ -2,6 +2,8 @@ package projects
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -124,10 +126,20 @@ func (u *projectsUsecase) Stats(ctx context.Context, id, userID string) (*domain
 }
 
 func (u *projectsUsecase) CreateTask(ctx context.Context, projectID, userID, idempotencyKey string, req domain_tasks.CreateTaskRequest) (*domain_tasks.Task, error) {
-	// Short-circuit on idempotency key before touching the DB
+	// Short-circuit on idempotency key before touching the DB.
+	// Omitting the header skips deduplication entirely — no guarantee.
 	if idempotencyKey != "" {
-		if taskID, err := u.redis.Get(ctx, "idempotency:"+idempotencyKey).Result(); err == nil {
+		taskID, err := u.redis.Get(ctx, "idempotency:"+idempotencyKey).Result()
+		switch {
+		case err == nil:
+			// Cache hit — return the previously created task.
 			return u.tasksUsecase.GetByID(ctx, taskID)
+		case errors.Is(err, redis.Nil):
+			// Key not found — normal first-time path, fall through.
+		default:
+			// Redis is unreachable. Fail the request rather than silently
+			// creating a duplicate. The client can retry once Redis recovers.
+			return nil, domain.InternalError(fmt.Sprintf("idempotency store unavailable: %s", err.Error()))
 		}
 	}
 
@@ -145,7 +157,12 @@ func (u *projectsUsecase) CreateTask(ctx context.Context, projectID, userID, ide
 	}
 
 	if idempotencyKey != "" {
-		u.redis.Set(ctx, "idempotency:"+idempotencyKey, task.ID, 24*time.Hour)
+		if err := u.redis.Set(ctx, "idempotency:"+idempotencyKey, task.ID, 24*time.Hour).Err(); err != nil {
+			// Task was created but key couldn't be stored. A retry will create
+			// a duplicate. Return an error so the client knows to investigate
+			// rather than silently losing the deduplication guarantee.
+			return nil, domain.InternalError(fmt.Sprintf("task created but idempotency key could not be stored: %s", err.Error()))
+		}
 	}
 	return task, nil
 }
