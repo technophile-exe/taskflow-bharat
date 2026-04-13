@@ -12,6 +12,8 @@ func ErrorHandler(c *fiber.Ctx, err error) error {
 			return SendError(c, fiber.StatusUnauthorized, string(domain.ERR_UNAUTHORIZED), ae.Msg)
 		case domain.ERR_FORBIDDEN:
 			return SendError(c, fiber.StatusForbidden, string(domain.ERR_FORBIDDEN), ae.Msg)
+		case domain.ERR_CONFLICT:
+			return SendError(c, fiber.StatusConflict, string(domain.ERR_CONFLICT), ae.Msg)
 		case domain.ERR_NOT_FOUND:
 			return SendError(c, fiber.StatusNotFound, string(domain.ERR_NOT_FOUND), ae.Msg)
 		case domain.ERR_INVALID_PARAMS:

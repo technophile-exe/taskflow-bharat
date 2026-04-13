@@ -33,6 +33,7 @@ type Task struct {
 	DueDate     *time.Time   `json:"dueDate,omitempty"`
 	CreatedAt   time.Time    `json:"createdAt"`
 	UpdatedAt   time.Time    `json:"updatedAt"`
+	Version     int          `json:"version"`
 }
 
 type TaskFilters struct {
@@ -62,14 +63,15 @@ type UpdateTaskRequest struct {
 	Priority    *TaskPriority `json:"priority"    validate:"omitempty,oneof=low medium high"`
 	AssigneeID  *string       `json:"assigneeId"`
 	DueDate     *time.Time    `json:"dueDate"`
+	Version     int           `json:"version"     validate:"required,min=1"`
 }
 
 type Usecase interface {
 	Create(ctx context.Context, projectID, creatorID string, req CreateTaskRequest) (*Task, error)
 	GetByID(ctx context.Context, id string) (*Task, error)
 	ListByProject(ctx context.Context, projectID string, filters TaskFilters) ([]*Task, error)
-	Update(ctx context.Context, id string, req UpdateTaskRequest) (*Task, error)
-	Delete(ctx context.Context, id string) error
+	Update(ctx context.Context, id, userID string, req UpdateTaskRequest) (*Task, error)
+	Delete(ctx context.Context, id, userID string) error
 	CountByProjectGrouped(ctx context.Context, projectID string) (byStatus map[string]int, byAssignee []AssigneeCount, err error)
 }
 
@@ -77,8 +79,8 @@ type Repository interface {
 	Create(ctx context.Context, task *Task) error
 	GetByID(ctx context.Context, id string) (*Task, error)
 	ListByProject(ctx context.Context, projectID string, filters TaskFilters) ([]*Task, error)
-	Update(ctx context.Context, id string, req UpdateTaskRequest) (*Task, error)
-	Delete(ctx context.Context, id string) error
+	Update(ctx context.Context, id, userID string, req UpdateTaskRequest) (*Task, error)
+	Delete(ctx context.Context, id, userID string) error
 	DeleteByProjectID(ctx context.Context, projectID string) error
 	CountByProjectGrouped(ctx context.Context, projectID string) (byStatus map[string]int, byAssignee []AssigneeCount, err error)
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"github.com/taskflow/backend/src/internal/domain"
 	domain_projects "github.com/taskflow/backend/src/internal/domain/projects"
 	domain_tasks "github.com/taskflow/backend/src/internal/domain/tasks"
@@ -15,13 +16,15 @@ type projectsUsecase struct {
 	cfg          *utils.Config
 	projectsRepo domain_projects.Repository
 	tasksUsecase domain_tasks.Usecase
+	redis        *redis.Client
 }
 
-func NewProjectsUsecase(cfg *utils.Config, projectsRepo domain_projects.Repository, tasksUsecase domain_tasks.Usecase) domain_projects.Usecase {
+func NewProjectsUsecase(cfg *utils.Config, projectsRepo domain_projects.Repository, tasksUsecase domain_tasks.Usecase, redisClient *redis.Client) domain_projects.Usecase {
 	return &projectsUsecase{
 		cfg:          cfg,
 		projectsRepo: projectsRepo,
 		tasksUsecase: tasksUsecase,
+		redis:        redisClient,
 	}
 }
 
@@ -44,6 +47,7 @@ func (u *projectsUsecase) List(ctx context.Context, userID string) ([]*domain_pr
 }
 
 func (u *projectsUsecase) GetByID(ctx context.Context, id, userID string) (*domain_projects.ProjectWithTasks, error) {
+	// TODO: wrap in REPEATABLE READ transaction to eliminate phantom read
 	project, err := u.projectsRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -119,7 +123,14 @@ func (u *projectsUsecase) Stats(ctx context.Context, id, userID string) (*domain
 	}, nil
 }
 
-func (u *projectsUsecase) CreateTask(ctx context.Context, projectID, userID string, req domain_tasks.CreateTaskRequest) (*domain_tasks.Task, error) {
+func (u *projectsUsecase) CreateTask(ctx context.Context, projectID, userID, idempotencyKey string, req domain_tasks.CreateTaskRequest) (*domain_tasks.Task, error) {
+	// Short-circuit on idempotency key before touching the DB
+	if idempotencyKey != "" {
+		if taskID, err := u.redis.Get(ctx, "idempotency:"+idempotencyKey).Result(); err == nil {
+			return u.tasksUsecase.GetByID(ctx, taskID)
+		}
+	}
+
 	project, err := u.projectsRepo.GetByID(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -127,7 +138,16 @@ func (u *projectsUsecase) CreateTask(ctx context.Context, projectID, userID stri
 	if project.OwnerID != userID {
 		return nil, domain.ForbiddenError("access denied")
 	}
-	return u.tasksUsecase.Create(ctx, projectID, userID, req)
+
+	task, err := u.tasksUsecase.Create(ctx, projectID, userID, req)
+	if err != nil {
+		return nil, err
+	}
+
+	if idempotencyKey != "" {
+		u.redis.Set(ctx, "idempotency:"+idempotencyKey, task.ID, 24*time.Hour)
+	}
+	return task, nil
 }
 
 func (u *projectsUsecase) ListTasks(ctx context.Context, projectID, userID string, filters domain_tasks.TaskFilters) ([]*domain_tasks.Task, error) {
@@ -142,31 +162,9 @@ func (u *projectsUsecase) ListTasks(ctx context.Context, projectID, userID strin
 }
 
 func (u *projectsUsecase) UpdateTask(ctx context.Context, taskID, userID string, req domain_tasks.UpdateTaskRequest) (*domain_tasks.Task, error) {
-	task, err := u.tasksUsecase.GetByID(ctx, taskID)
-	if err != nil {
-		return nil, err
-	}
-	project, err := u.projectsRepo.GetByID(ctx, task.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	if project.OwnerID != userID {
-		return nil, domain.ForbiddenError("access denied")
-	}
-	return u.tasksUsecase.Update(ctx, taskID, req)
+	return u.tasksUsecase.Update(ctx, taskID, userID, req)
 }
 
 func (u *projectsUsecase) DeleteTask(ctx context.Context, taskID, userID string) error {
-	task, err := u.tasksUsecase.GetByID(ctx, taskID)
-	if err != nil {
-		return err
-	}
-	project, err := u.projectsRepo.GetByID(ctx, task.ProjectID)
-	if err != nil {
-		return err
-	}
-	if project.OwnerID != userID && task.CreatorID != userID {
-		return domain.ForbiddenError("access denied")
-	}
-	return u.tasksUsecase.Delete(ctx, taskID)
+	return u.tasksUsecase.Delete(ctx, taskID, userID)
 }

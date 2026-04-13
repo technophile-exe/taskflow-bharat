@@ -15,6 +15,8 @@ type Config struct {
 	JWTSecret      string
 	JWTExpiry      time.Duration
 	MigrationsPath string
+	RedisURL       string
+	DBMaxConns     int
 }
 
 func NewConfig() *Config {
@@ -40,6 +42,13 @@ func NewConfig() *Config {
 		}
 	}
 
+	dbMaxConns := 25
+	if v := os.Getenv("DB_MAX_CONNS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			dbMaxConns = n
+		}
+	}
+
 	return &Config{
 		Env:            getEnvOrDefault("APP_ENV", "development"),
 		ServerPort:     serverPort,
@@ -48,6 +57,8 @@ func NewConfig() *Config {
 		JWTSecret:      jwtSecret,
 		JWTExpiry:      24 * time.Hour,
 		MigrationsPath: "file://migrations",
+		RedisURL:       getEnvOrDefault("REDIS_URL", "redis://localhost:6379"),
+		DBMaxConns:     dbMaxConns,
 	}
 }
 

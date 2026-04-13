@@ -49,6 +49,8 @@ func (u *tasksUsecase) Create(ctx context.Context, projectID, creatorID string, 
 	if err := u.tasksRepo.Create(ctx, task); err != nil {
 		return nil, err
 	}
+	// version is set by DB default (1); re-fetch to get accurate version
+	task.Version = 1
 	return task, nil
 }
 
@@ -60,12 +62,12 @@ func (u *tasksUsecase) ListByProject(ctx context.Context, projectID string, filt
 	return u.tasksRepo.ListByProject(ctx, projectID, filters)
 }
 
-func (u *tasksUsecase) Update(ctx context.Context, id string, req domain_tasks.UpdateTaskRequest) (*domain_tasks.Task, error) {
-	return u.tasksRepo.Update(ctx, id, req)
+func (u *tasksUsecase) Update(ctx context.Context, id, userID string, req domain_tasks.UpdateTaskRequest) (*domain_tasks.Task, error) {
+	return u.tasksRepo.Update(ctx, id, userID, req)
 }
 
-func (u *tasksUsecase) Delete(ctx context.Context, id string) error {
-	return u.tasksRepo.Delete(ctx, id)
+func (u *tasksUsecase) Delete(ctx context.Context, id, userID string) error {
+	return u.tasksRepo.Delete(ctx, id, userID)
 }
 
 func (u *tasksUsecase) CountByProjectGrouped(ctx context.Context, projectID string) (byStatus map[string]int, byAssignee []domain_tasks.AssigneeCount, err error) {

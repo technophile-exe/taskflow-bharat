@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     creator_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     due_date    DATE,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    version     INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX idx_tasks_project_id  ON tasks(project_id);
@@ -20,14 +21,15 @@ CREATE INDEX idx_tasks_assignee_id ON tasks(assignee_id);
 CREATE INDEX idx_tasks_status      ON tasks(status);
 CREATE INDEX idx_tasks_creator_id  ON tasks(creator_id);
 
-CREATE OR REPLACE FUNCTION update_updated_at()
+CREATE OR REPLACE FUNCTION update_task_version_and_timestamp()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
     NEW.updated_at = NOW();
+    NEW.version    = OLD.version + 1;
     RETURN NEW;
 END;
 $$;
 
 CREATE TRIGGER tasks_updated_at
     BEFORE UPDATE ON tasks
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+    FOR EACH ROW EXECUTE FUNCTION update_task_version_and_timestamp();

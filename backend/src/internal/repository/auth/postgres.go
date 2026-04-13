@@ -2,8 +2,10 @@ package auth
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/taskflow/backend/src/internal/domain"
 	domain_auth "github.com/taskflow/backend/src/internal/domain/auth"
@@ -24,6 +26,10 @@ func (r *pgxAuthRepo) Create(ctx context.Context, user *domain_auth.User) error 
 		user.ID, user.Name, user.Email, user.PasswordHash, user.CreatedAt,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return domain.ConflictError("email already registered")
+		}
 		return domain.InternalError(err.Error())
 	}
 	return nil

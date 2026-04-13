@@ -44,7 +44,7 @@ type Usecase interface {
 	Delete(ctx context.Context, id, userID string) error
 	Stats(ctx context.Context, id, userID string) (*ProjectStats, error)
 	// task orchestration — authorization lives here
-	CreateTask(ctx context.Context, projectID, userID string, req domain_tasks.CreateTaskRequest) (*domain_tasks.Task, error)
+	CreateTask(ctx context.Context, projectID, userID, idempotencyKey string, req domain_tasks.CreateTaskRequest) (*domain_tasks.Task, error)
 	ListTasks(ctx context.Context, projectID, userID string, filters domain_tasks.TaskFilters) ([]*domain_tasks.Task, error)
 	UpdateTask(ctx context.Context, taskID, userID string, req domain_tasks.UpdateTaskRequest) (*domain_tasks.Task, error)
 	DeleteTask(ctx context.Context, taskID, userID string) error

@@ -55,7 +55,8 @@ func (tc *Controller) Create(c *fiber.Ctx) error {
 		return domain.InvalidParamsError("validation failed", fields)
 	}
 
-	task, err := tc.projectsUsecase.CreateTask(c.UserContext(), projectID, userID, req)
+	idempotencyKey := c.Get("Idempotency-Key")
+	task, err := tc.projectsUsecase.CreateTask(c.UserContext(), projectID, userID, idempotencyKey, req)
 	if err != nil {
 		return err
 	}

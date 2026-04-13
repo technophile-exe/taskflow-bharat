@@ -16,6 +16,7 @@ import (
 	"github.com/taskflow/backend/src/internal/repository"
 	"github.com/taskflow/backend/src/internal/usecase"
 	"github.com/taskflow/backend/src/packages/common_utils/database"
+	redis_pkg "github.com/taskflow/backend/src/packages/common_utils/redis"
 	"github.com/taskflow/backend/src/utils"
 )
 
@@ -49,6 +50,8 @@ func initTestApp() {
 			JWTSecret:      "integration-test-secret",
 			JWTExpiry:      24 * time.Hour,
 			MigrationsPath: "file://../migrations",
+			RedisURL:       getEnv("REDIS_URL", "redis://localhost:6379"),
+			DBMaxConns:     25,
 		}
 
 		pool, err := database.NewPostgresPool(cfg)
@@ -56,8 +59,13 @@ func initTestApp() {
 			return
 		}
 
+		redisClient, err := redis_pkg.NewRedisClient(cfg)
+		if err != nil {
+			return
+		}
+
 		repo := repository.InitRepositories(pool)
-		uc := usecase.InitUsecases(cfg, repo)
+		uc := usecase.InitUsecases(cfg, repo, redisClient)
 		rd := delivery_rest.NewRestDelivery(cfg, uc)
 		testApp = rd.App()
 		appReady = true
@@ -163,8 +171,8 @@ func TestRegisterDuplicateEmail(t *testing.T) {
 	doRequest(app, "POST", "/auth/register", payload, nil)
 	resp := doRequest(app, "POST", "/auth/register", payload, nil)
 
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409, got %d", resp.StatusCode)
 	}
 }
 

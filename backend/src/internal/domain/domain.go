@@ -10,6 +10,7 @@ const (
 	ERR_INVALID_PARAMS ErrorKey = "ERR_INVALID_PARAMS"
 	ERR_FORBIDDEN      ErrorKey = "ERR_FORBIDDEN"
 	ERR_UNAUTHORIZED   ErrorKey = "ERR_UNAUTHORIZED"
+	ERR_CONFLICT       ErrorKey = "ERR_CONFLICT"
 )
 
 type AppError struct {
@@ -38,4 +39,8 @@ func ForbiddenError(msg string) error {
 
 func UnauthorizedError(msg string) error {
 	return &AppError{Key: ERR_UNAUTHORIZED, Msg: msg}
+}
+
+func ConflictError(msg string) error {
+	return &AppError{Key: ERR_CONFLICT, Msg: msg}
 }
